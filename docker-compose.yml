@@ -66,9 +66,14 @@ services:
     # running in here can read history but cannot plant git hooks or rewrite
     # refs that would later execute or take effect on the host. Commit from
     # the host, not from inside the container.
+    #
+    # Downloaded models and datasets (transformers, datasets, diffusers all
+    # default to ~/.cache/huggingface) go to a named volume, so they survive
+    # `--rm` and rebuilds instead of being re-downloaded every run.
     volumes:
       - .:/home/learner/app:rw
       - ./.git:/home/learner/app/.git:ro
+      - hf-cache:/home/learner/.cache/huggingface
 
   jupyter:
     extends:
@@ -92,6 +97,9 @@ services:
 networks:
   aiefs-net:
     driver: bridge
+
+volumes:
+  hf-cache:
 
 # ---------------------------------------------------------------------------
 # Stricter, read-only variant

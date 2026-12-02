@@ -56,6 +56,11 @@ RUN groupadd --gid "${GID}" learner \
 USER learner
 WORKDIR /home/learner/app
 
+# Mount point for the persistent Hugging Face cache volume (see
+# docker-compose.yml). Creating it here, as learner, makes Docker initialize
+# the named volume with learner ownership instead of root.
+RUN mkdir -p /home/learner/.cache/huggingface
+
 # ---------------------------------------------------------------------------
 # Node.js — latest release at build time, official prebuilt tarball,
 # verified against Node's published SHASUMS256.txt. Docker caches this

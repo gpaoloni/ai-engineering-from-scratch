@@ -67,6 +67,20 @@ image level, so the venv is already active in every shell — no
 `uv pip install <package>` (these live in the container and are gone after
 `--rm`; add them to `requirements.txt` and rebuild to keep them).
 
+## Downloaded models and datasets
+
+Lessons that pull models or datasets from Hugging Face (`transformers`,
+`datasets`, `diffusers`) cache them in `~/.cache/huggingface`. In this
+container that directory is the named volume `hf-cache`, so downloads survive
+`--rm` and image rebuilds: the first run downloads, later runs load from the
+cache. `make run` and `make jupyter` share the same volume.
+
+```bash
+docker volume ls | grep hf-cache        # find it (prefixed with the project name)
+docker system df -v | grep hf-cache     # see how much space it uses
+docker compose down --volumes           # delete it to reclaim disk space
+```
+
 ## Jupyter (.ipynb)
 
 ```bash
