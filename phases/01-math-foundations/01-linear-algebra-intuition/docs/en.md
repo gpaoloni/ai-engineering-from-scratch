@@ -232,6 +232,94 @@ This is how QR decomposition works internally. Q is the orthonormal basis, R cap
 - Computing eigenvalues (QR algorithm)
 - Least-squares regression (the standard numerical method)
 
+#### Own notes
+
+Help me understand the Gram-Schmidt process.
+
+● Gram-Schmidt is the projection idea used over and over. For each new vector: **remove its shadows on the directions you already have, keep what's left, scale it to length 1.** What's left is perpendicular to everything before it, by construction.
+
+**The one idea behind every step**
+
+From the projection section: `a − proj_b(a)` is perpendicular to `b`. Gram-Schmidt applies that to each new vector, against every `u` already found.
+
+The `u` vectors have length 1, so `u·u = 1` and the projection formula gets simpler:
+
+```text
+proj_u(v) = (v·u / u·u) * u = (v·u) * u
+```
+
+That's why the lesson's pseudocode has no division: `w2 = v2 − (v2·u1) u1`.
+
+```mermaid
+graph TD
+    V["Next input vector v"] --> S["Subtract (v·u) u for every u already found"]
+    S --> W["Residual w: perpendicular to all previous u"]
+    W --> Z{"|w| ≈ 0?"}
+    Z -->|"yes: v was a combination of earlier vectors"| SKIP["Skip it (nothing new)"]
+    Z -->|"no"| N["u = w / |w| (length 1)"]
+    N --> OUT["Add u to the orthonormal basis"]
+    OUT --> V
+```
+
+**Worked example in 2D**
+
+```text
+v1 = [3, 1],  v2 = [2, 2]      (independent, but not perpendicular)
+
+Step 1: normalize v1
+  |v1| = sqrt(9 + 1) = sqrt(10)
+  u1   = [3, 1] / sqrt(10) ≈ [0.95, 0.32]
+
+Step 2: remove v2's shadow on u1, then normalize
+  v2·u1  = (2·3 + 2·1) / sqrt(10) = 8 / sqrt(10) ≈ 2.53
+  shadow = (v2·u1) u1 = (8/10) [3, 1] = [2.4, 0.8]
+  w2     = v2 − shadow = [2, 2] − [2.4, 0.8] = [-0.4, 1.2]
+  u2     = w2 / |w2| = [-1, 3] / sqrt(10) ≈ [-0.32, 0.95]
+
+Check:
+  u1·u2 = (3·(-1) + 1·3) / 10 = 0   ✓ perpendicular
+  |u1| = |u2| = 1                   ✓ unit length
+```
+
+```mermaid
+graph LR
+    V1["v1 = [3, 1]"] -->|"÷ |v1|"| U1["u1 ≈ [0.95, 0.32]"]
+    V2["v2 = [2, 2]"] --> M["minus shadow on u1: [2.4, 0.8]"]
+    U1 -.->|"direction of the shadow"| M
+    M --> W2["w2 = [-0.4, 1.2] (⟂ u1)"]
+    W2 -->|"÷ |w2|"| U2["u2 ≈ [-0.32, 0.95]"]
+```
+
+In 3D, `v3` loses two shadows (on `u1` and `u2`), and so on. Each step removes one more shadow than the step before.
+
+**Things worth knowing**
+
+- **Same space, better axes.** `u1, u2` span the same plane as `v1, v2`. Gram-Schmidt keeps the space and only changes the basis to a perpendicular, unit-length one.
+- **Order matters.** `u1` always points along `v1`. If you start from `v2`, you get a different (equally valid) orthonormal basis.
+- **Why the inputs must be independent.** If `v3` is a combination of `v1` and `v2`, removing its shadows leaves `w3 = 0`. You can't divide by `|w3| = 0`. That's why the lesson's `gram_schmidt` code skips any `w` with magnitude below `1e-10`.
+- **Why orthonormal bases are handy.** A vector's coordinates in the basis are just dot products, `x = (x·u1) u1 + (x·u2) u2 + ...`. There's no system of equations to solve.
+
+**Where QR comes from**
+
+Write each input vector in terms of the `u`'s. Step 2 above says `v2 = (v2·u1) u1 + |w2| u2`, and step 1 says `v1 = |v1| u1`. As matrices, with the vectors as columns:
+
+```text
+A = [v1 v2] = [u1 u2] · [ |v1|   v2·u1 ]  =  Q · R
+                        [  0     |w2|  ]
+
+              ≈ [0.95 -0.32] · [3.16  2.53]  =  [3  2]
+                [0.32  0.95]   [0     1.26]     [1  2]
+```
+
+- **Q** holds the orthonormal `u`'s.
+- **R** holds the shadow sizes (the projection coefficients) and the residual lengths.
+- **R is upper triangular** because `v_k` only uses `u1 ... uk`. Later `u`'s don't exist yet when `v_k` is processed, so the entries below the diagonal are 0.
+
+**Two small caveats in the lesson text**
+
+- The pseudocode subtracts every shadow of the original `v3` ("classical" Gram-Schmidt). The Python code updates `w` after each subtraction ("modified" Gram-Schmidt). Both give the same answer in exact math. The modified version loses less precision to floating-point rounding.
+- "This is how QR decomposition works internally" is true as an idea, but NumPy's `np.linalg.qr` (via LAPACK) uses Householder reflections, which are more numerically stable. The result has the same meaning: `Q` orthonormal and `R` upper triangular, though some columns may have flipped signs.
+
 ```figure
 eigen-directions
 ```
