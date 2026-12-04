@@ -21,9 +21,9 @@ Total estimated time: ~323 hours, at your own pace.
 | 07  | Docker for AI         | ✅     | ~75 min |
 | 08  | Editor Setup          | ✅     | ~75 min |
 | 09  | Data Management       | ✅     | ~75 min |
-| 10  | Terminal & Shell      | ⬚      | ~45 min |
-| 11  | Linux for AI          | ⬚      | ~45 min |
-| 12  | Debugging & Profiling | ⬚      | ~75 min |
+| 10  | Terminal & Shell      | ✅     | ~45 min |
+| 11  | Linux for AI          | ✅     | ~45 min |
+| 12  | Debugging & Profiling | ✅     | ~75 min |
 
 ## Phase 1: Math Foundations — ⬚ (~23 hours)
 
