@@ -201,6 +201,61 @@ proj_b(a) = (3*1 + 4*0) / (1*1 + 0*0) *[1, 0] = 3* [1, 0] = [3, 0]
 
 The projection drops the y-component. This is dimensionality reduction in its simplest form -- throw away the directions you don't care about.
 
+#### Own notes
+
+Help me understand the projection section, with an example and a diagram. Is the formula for proj_b(a) correct?
+
+● Yes, the formula is correct.
+
+**What projection is**
+
+`proj_b(a)` answers one question: **how much of `a` points in the direction of `b`?** Think of shining a light straight down onto the line through `b`. The projection is the shadow `a` casts on that line.
+
+```text
+proj_b(a) = (a·b / b·b) * b
+```
+
+There are two parts:
+
+- **`b`** gives the direction, so the result always lies on the line through `b`.
+- **`a·b / b·b`** is a single number that says how far along `b` to go. Dividing by `b·b` (which is |b|²) means the length of `b` doesn't matter. Scaling `b` by 10 gives the same shadow.
+
+What's left over, `a − proj_b(a)`, is the **residual**. It is always perpendicular to `b`. So any vector splits cleanly into a part along `b` plus a part at a right angle to it.
+
+**A worked example**
+
+The lesson's example (`a = [3, 4]`, `b = [1, 0]`) projects onto the x-axis, so the answer `[3, 0]` looks obvious. A slanted `b` shows more of what's going on:
+
+```text
+a = [2, 3],  b = [4, 1]
+
+a·b = 2·4 + 3·1 = 11
+b·b = 4·4 + 1·1 = 17
+
+proj_b(a) = 11/17 · [4, 1] ≈ [2.59, 0.65]
+residual  = a − proj     ≈ [-0.59, 2.35]
+
+check: residual · b = -0.59·4 + 2.35·1 ≈ 0  ✓ (perpendicular)
+```
+
+```mermaid
+graph LR
+    A["a = [2, 3]"] -->|"part along b: (a·b / b·b) b"| P["proj_b(a) ≈ [2.59, 0.65]"]
+    A -->|"what's left: a − proj_b(a)"| R["residual ≈ [-0.59, 2.35]"]
+    P --> CHK["proj + residual = a"]
+    R --> CHK
+    R -.->|"residual · b = 0"| B["b = [4, 1] (perpendicular)"]
+```
+
+**Two small problems in the lesson text**
+
+1. **The Mermaid diagram's residual arrow points the wrong way.** It draws `A -.-> P` (from `a` to the projection). The residual `a − proj_b(a)` actually runs from the projection to `a`. Mermaid can't draw angles anyway, so it can't show the right angle, which is the main point.
+2. **"Attention computes projections of queries onto keys" is loose.** Attention uses the raw dot product `q·k` (scaled by 1/√d). That's only the top half of the projection coefficient, with no division by `k·k`. It's closer to say attention measures how well each query lines up with each key.
+
+**Why it matters for ML**
+
+Linear regression does the same thing in more dimensions. It projects the target vector `y` onto the space spanned by the feature columns. The fitted values are the shadow, and the errors are the perpendicular residual. That's why least-squares errors are always uncorrelated with the features.
+
 ### Gram-Schmidt Process
 
 Converting any set of independent vectors into an orthonormal basis. Orthonormal means every vector has length 1 and every pair is perpendicular.
