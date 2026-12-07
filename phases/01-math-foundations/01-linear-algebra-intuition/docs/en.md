@@ -131,6 +131,103 @@ Opposite direction:  a · b < 0  (dissimilar)
 
 This is literally how search engines, recommendation systems, and RAG work -- find vectors with high dot products.
 
+#### Own notes
+
+The `Vector` class implements cosine similarity as `self.dot(other) / (self.magnitude() * other.magnitude())`. I have an intuition for why it works, but what's the math behind it? Is it because the vectors "point in the same direction (mostly)"?
+
+● Yes. Cosine similarity measures how much two vectors point the same way and ignores how long they are. The formula works because it gives exactly the **cosine of the angle between them**.
+
+**The key identity**
+
+The dot product has two definitions that turn out to be equal:
+
+```text
+algebraic:  a·b = a₁b₁ + a₂b₂ + ... + aₙbₙ
+geometric:  a·b = |a| |b| cos θ        (θ = angle between a and b)
+```
+
+Divide the geometric one by `|a| |b|`:
+
+```text
+cos θ = a·b / (|a| |b|)
+```
+
+That's the `cosine_similarity` code. The real question is why the two definitions are equal.
+
+**Why the two definitions agree**
+
+Put `a` and `b` tail to tail. The third side of the triangle is `a − b`. Its length can be found in two ways.
+
+1. **The law of cosines** (Pythagoras extended to triangles without a right angle):
+
+   ```text
+   |a − b|² = |a|² + |b|² − 2|a||b| cos θ
+   ```
+
+2. **Algebra.** From the magnitude notes, `|v|² = v·v`, so:
+
+   ```text
+   |a − b|² = (a − b)·(a − b)
+            = a·a − 2 a·b + b·b
+            = |a|² + |b|² − 2 a·b
+   ```
+
+Both describe the same length, so the leftover terms must match:
+
+```text
+−2 |a||b| cos θ = −2 a·b   →   a·b = |a| |b| cos θ   ✓
+```
+
+Right angle check: when θ = 90°, cos θ = 0, so `a·b = 0`. That's the "perpendicular means dot product 0" rule above.
+
+```mermaid
+graph LR
+    A["|a − b|²"] --> L["Law of cosines: |a|² + |b|² − 2|a||b| cos θ"]
+    A --> D["Dot product: |a|² + |b|² − 2 a·b"]
+    L --> EQ["a·b = |a||b| cos θ"]
+    D --> EQ
+    EQ --> C["cos θ = a·b / (|a||b|)"]
+```
+
+**The projection view**
+
+In the projection section, the shadow of `a` on `b` has length `a·b / |b|`. Trigonometry also says the shadow has length `|a| cos θ`, since it's the adjacent side of a right triangle with hypotenuse `|a|`. Dividing the shadow by `|a|`:
+
+```text
+cos θ = (a·b / |b|) / |a|  =  what fraction of a's length falls along b
+```
+
+- 1 means all of `a` lies along `b` (same direction).
+- 0 means none of it does (perpendicular).
+- −1 means all of it lies along `b`, pointing the opposite way.
+
+**Why divide by the magnitudes at all?**
+
+A raw dot product mixes up two things: **direction** and **length**.
+
+```text
+a = [1, 2, 3]
+b = [2, 4, 6]   (same direction as a, twice as long)
+c = [3, 2, 1]   (different direction)
+
+a·a = 14     a·b = 28     a·c = 10
+cos(a, a) = 1     cos(a, b) = 1     cos(a, c) ≈ 0.71
+```
+
+By raw dot product, `b` looks more similar to `a` than `a` is to itself, just because `b` is longer. Dividing by `|a||b|` removes length, so only the angle is left. The result always falls between −1 and 1, whatever the dimension or scale.
+
+An equivalent way to see it is to normalize first and then take the dot product:
+
+```text
+cos θ = (a / |a|) · (b / |b|)
+```
+
+**Why this matters for embeddings**
+
+With embeddings, length often tracks things like word frequency or text length rather than meaning, so the direction is what carries the meaning. That's why RAG and similarity search use cosine similarity. Many vector databases store vectors already normalized to length 1. Then cosine similarity is just the dot product, which is cheaper to compute.
+
+**Edge case:** cosine similarity is undefined for a zero vector, because you'd divide by 0. The lesson's `cosine_similarity` would raise `ZeroDivisionError` there.
+
 ### Linear Independence
 
 Vectors are linearly independent if no vector in the set can be written as a combination of the others. If v1, v2, v3 are independent, they span a 3D space. If one is a combination of the others, they only span a plane.
