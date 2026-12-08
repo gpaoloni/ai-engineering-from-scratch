@@ -272,6 +272,78 @@ print(f"Output: {output.data}")
 
 This is a single dense layer: `output = relu(W @ x + b)`. Every dense layer in every neural network does exactly this.
 
+#### Own notes
+
+Running the code prints:
+
+```text
+Input shape: (3, 1)
+Weight shape: (2, 3)
+Output shape: (2, 1)
+Output: [[0], [0.1665693169319145]]
+```
+
+What does this actually mean?
+
+● The numbers themselves don't mean anything yet, because the weights are random and untrained. What matters is the structure: **3 numbers go in, 2 come out, and each output is one "neuron" making a weighted decision about the input.**
+
+**What each piece is**
+
+- **`inputs` (3, 1)**: one data point with 3 features, `[0.5, 0.8, 0.2]`, as a column vector.
+- **`weights` (2, 3)**: **each row is one neuron**. A row holds 3 weights, one per input feature. There are 2 rows, so there are 2 neurons.
+- **`bias` (2, 1)**: one offset per neuron. Here both are `0.1`.
+- **`output` (2, 1)**: one number per neuron.
+
+The shape rule makes this work: `(2 × 3) @ (3 × 1) = (2 × 1)`. The inner 3s match because each neuron has exactly one weight per input feature.
+
+**What each neuron computes**
+
+Each output is a **dot product** (from lesson 01), plus a bias, passed through ReLU:
+
+```text
+neuron_i = relu( row_i · x + b_i )
+relu(z)  = max(0, z)     → negative values become 0, positive values pass through
+```
+
+```mermaid
+graph LR
+    X["x = [0.5, 0.8, 0.2]"] --> N1["neuron 1: row₁ · x + b₁"]
+    X --> N2["neuron 2: row₂ · x + b₂"]
+    N1 --> R1["relu → output₁"]
+    N2 --> R2["relu → output₂"]
+    R1 --> OUT["output (2, 1)"]
+    R2 --> OUT
+```
+
+The printed weights are random, so here's the same computation with some made-up weights:
+
+```text
+x = [0.5, 0.8, 0.2]
+
+W = [[ 0.2, -0.9,  0.4],    ← neuron 1
+     [ 0.5,  0.1, -0.3]]    ← neuron 2
+
+neuron 1:  0.2·0.5 + (-0.9)·0.8 + 0.4·0.2 = -0.54
+           -0.54 + 0.1 = -0.44   → relu → 0
+
+neuron 2:  0.5·0.5 + 0.1·0.8 + (-0.3)·0.2 =  0.27
+            0.27 + 0.1 =  0.37   → relu → 0.37
+```
+
+**Reading the output `[[0], [0.1666]]`**
+
+- **Neuron 1 → 0.** Its weighted sum plus bias came out **negative**, so ReLU set it to 0. The neuron is "off" (doesn't fire) for this input: "this input doesn't match the pattern I'm looking for."
+- **Neuron 2 → 0.1666.** Its weighted sum plus bias was **positive**, so it passed through unchanged. The neuron is "on" with strength 0.1666.
+
+From the dot product view: each row of `W` is a direction, a pattern the neuron detects. The dot product measures how well the input lines up with that pattern. ReLU then keeps only the positive alignments.
+
+**Things worth knowing**
+
+- **It changes every run.** The code uses `random.uniform` without `random.seed(...)`, so the weights, and so the outputs, differ each time. Sometimes both neurons output 0, sometimes neither does.
+- **Why `0` and not `0.0`?** `max(0, val)` returns the integer `0` when `val` is negative. Mathematically it's the same; it's just a small Python quirk.
+- **Where the meaning comes from.** Training (later phases) adjusts `W` and `b` so these outputs become useful, for example "neuron 2 fires for cats." Right now it's an untrained layer: the right computation, but random knowledge.
+- **The 2 outputs can become inputs.** Feed this `(2, 1)` output into another layer with a `(k, 2)` weight matrix and the layers stack. That's exercise 3 in this lesson.
+
 ## Use It
 
 NumPy does everything above in fewer lines and orders of magnitude faster.
