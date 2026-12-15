@@ -7,6 +7,8 @@
 **Prerequisites:** Phase 1, Lesson 04 (Derivatives & Gradients)
 **Time:** ~90 minutes
 
+> **Interactive walkthrough:** [XOR training walkthrough](xor-training-walkthrough.html). Open it in a browser to step through one training step of `demo_mlp_training` (forward, loss, backward, update) and scrub through all 100 steps, with the real numbers from `random.seed(42)`.
+
 ## Learning Objectives
 
 - Build a minimal autograd engine (Value class) that records operations and computes gradients via reverse-mode autodiff

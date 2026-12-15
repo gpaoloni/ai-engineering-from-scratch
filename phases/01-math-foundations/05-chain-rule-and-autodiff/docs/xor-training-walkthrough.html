@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XOR training walkthrough</title>
+<meta name="claude:search" content="An interactive, step-by-step explainer of a tiny 2-4-1 neural network learning XOR with hand-written autodiff. Step through the forward pass, the loss, backpropagation and the gradient-descent update on a live network diagram, scrub through 100 training steps, and inspect all 17 parameters. Looks like an illustrated journal figure with ultramarine and red weights.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ebe9f2);--mute:light-dark(#5b606c,#9ca1b6);--line:light-dark(#d8dbe3,#2b2e44);--soft:light-dark(#eef0fb,#161937);--pos:light-dark(#1d2bd8,#8f98ff);--neg:light-dark(#c63d18,#ff8a66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.05;margin:0 0 12px}
+h1{font-size:clamp(32px,5vw,52px);max-width:20ch}
+h2{font-size:clamp(26px,3vw,34px)}
+h3{font-size:22px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:17px;color:var(--mute);max-width:62ch}
+.hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:start;margin-top:20px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+svg{display:block;width:100%;height:auto}
+#net text{font:13px Inter,system-ui,sans-serif;fill:currentColor}
+#net .lab{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;font-weight:600}
+#net .nm{fill:var(--mute);font-size:12px}
+#net .hid{cursor:pointer}
+#net .hid:focus{outline:none}
+#net .hid:focus-visible circle{stroke:var(--pos);stroke-width:4}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.ctl span{font-size:14px;color:var(--mute);width:100%}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer}
+button[aria-pressed=true]{background:var(--pos);border-color:var(--pos);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pos);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--pos)}
+.panel{background:var(--soft);border-radius:12px;padding:clamp(16px,2.5vw,24px)}
+.math{font:15px/1.8 ui-monospace,SFMono-Regular,Menlo,monospace;margin:10px 0;overflow-x:auto;white-space:nowrap}
+.math b{color:var(--pos)}
+pre{overflow-x:auto;margin:10px 0;padding:10px 12px;background:var(--bg);border-radius:8px;font-size:14px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+pre code{overflow-wrap:normal}
+.note{font-size:14px;color:var(--mute)}
+.nav{display:flex;gap:8px;margin-top:14px}
+.nav button{flex:1}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute)}
+tr.on td{background:var(--soft)}
+tr.on td:first-child{box-shadow:inset 3px 0 0 var(--pos)}
+.rule{border-top:1px solid var(--line)}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:clamp(16px,3vw,40px)}
+.big{font-family:Spectral,Georgia,serif;font-size:44px;line-height:1;color:var(--pos);display:block;margin-bottom:6px}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+#loss{cursor:crosshair}
+#loss text{font:12px Inter,system-ui,sans-serif;fill:var(--mute)}
+.bars{display:grid;gap:14px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.track{position:relative;height:22px;background:var(--soft);border-radius:4px}
+.track i{position:absolute;top:0;bottom:0;border-radius:4px}
+.track .mid{left:50%;width:1px;background:var(--mute)}
+.track .tg{width:3px;top:-5px;bottom:-5px;background:var(--ink)}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:no-preference){.track i{transition:left .15s,width .15s}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>How 17 numbers learn XOR</h1>
+<p class="lede">Step through one training step of <code>demo_mlp_training</code> in <code>autodiff.py</code>: forward pass, loss, backward pass, update. Then scrub through all 100 steps. Every number on this page is computed with the same math and the same starting weights as <code>random.seed(42)</code> gives the Python code.</p>
+</div>
+</header>
+
+<main>
+<section class="band">
+<div class="wrap hero">
+<figure>
+<svg id="net" viewBox="0 0 660 450" role="img" aria-label="Network diagram: 2 inputs, 4 hidden tanh neurons, 1 output neuron. Line thickness is weight size; blue is positive, red is negative."></svg>
+<figcaption>Circles are values, lines are weights: blue positive, red negative, thicker is larger. Click a hidden neuron to follow it.</figcaption>
+</figure>
+<div class="panel">
+<div class="ctl" id="stages" role="group" aria-label="Stage"><span>Stage of one training step</span></div>
+<div class="ctl" id="exs" role="group" aria-label="Training example"><span>Training example (input → target)</span></div>
+<div class="ctl" id="foc" role="group" aria-label="Hidden neuron"><span>Hidden neuron to follow</span></div>
+<label class="ctl" for="step"><span id="stepl">Training step</span></label>
+<input type="range" id="step" min="0" max="99" value="0">
+<div id="say"></div>
+<div class="nav"><button id="prev">Previous stage</button><button id="next">Next stage</button></div>
+</div>
+</div>
+</section>
+
+<section class="band rule">
+<div class="wrap two">
+<div>
+<h2>Loss falls from 4.15 to 0.18 in 100 steps</h2>
+<p>Each point is the loss computed at the start of that step. Click the curve to jump to a step; the diagram above follows.</p>
+<svg id="loss" height="220" role="img" aria-label="Loss over 100 training steps, falling from about 4.15 to about 0.18"></svg>
+</div>
+<div>
+<h3 id="predh">Predictions at step 0</h3>
+<p class="note">Bar is the network's output from −1 to +1. The black tick is the target.</p>
+<div class="bars" id="bars"></div>
+</div>
+</div>
+</section>
+
+<section class="band rule">
+<div class="wrap">
+<h2>Neuron, weight, parameter</h2>
+<div class="trio">
+<div><span class="big">5</span><h3>Neurons</h3><p>A neuron is a small computation, not a stored number: multiply each input by a weight, add a bias, apply tanh. The circles h1–h4 and out are neurons. x1 and x2 are just the input values; they don't compute anything.</p></div>
+<div><span class="big">12 + 5</span><h3>Weights and biases</h3><p>A weight is one number on one connection: how strongly one value pushes one neuron. 2×4 lines into the hidden layer plus 4 into the output make 12 weights. Each neuron also owns one bias, its starting offset: 5 biases.</p></div>
+<div><span class="big">17</span><h3>Parameters</h3><p>Parameters are every number that training is allowed to change: all weights plus all biases. That's what <code>model.parameters()</code> returns and what <code>p.data -= lr * p.grad</code> updates. Inputs, targets and the learning rate are not parameters.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band rule">
+<div class="wrap">
+<h2 id="tabh">All 17 parameters at step 0</h2>
+<p class="note">Gradient is summed over all four examples. The highlighted rows belong to the hidden neuron you are following.</p>
+<div class="scroll"><table><thead><tr><th>Parameter</th><th>Value</th><th>Gradient</th><th>After update</th></tr></thead><tbody id="tab"></tbody></table></div>
+</div>
+</section>
+</main>
+
+<script>
+{
+const X=[[0,0],[0,1],[1,0],[1,1]],Y=[-1,1,1,-1],LR=0.05;
+const P0={W:[[0.2788535969157675,-0.9499784895546661],[-0.4499413632617615,-0.5535785237023545],[0.4729424283280248,0.3533989748458226],[0.7843591354096908,-0.8261223347411677]],b:[0,0,0,0],V:[-0.15615636062945915,-0.9404055611238593,-0.5627240503927933,0.010710576206724776],c:0};
+/*model*/
+const fwd=(P,x)=>{const zh=P.W.map((w,i)=>P.b[i]+w[0]*x[0]+w[1]*x[1]);const h=zh.map(Math.tanh);const z=P.V.reduce((s,v,i)=>s+v*h[i],P.c);return{zh,h,z,p:Math.tanh(z)}};
+const back=(P,x,y)=>{const f=fwd(P,x);const dp=2*(f.p-y);const dz=dp*(1-f.p**2);const dV=f.h.map(h=>dz*h);const dh=P.V.map(v=>dz*v);const dzh=dh.map((d,i)=>d*(1-f.h[i]**2));const dW=dzh.map(d=>[d*x[0],d*x[1]]);return{f,dp,dz,dV,dh,dzh,dW}};
+const flat=(W,b,V,c)=>[...W.flatMap((w,i)=>[w[0],w[1],b[i]]),...V,c];
+const unflat=a=>({W:[0,1,2,3].map(i=>[a[3*i],a[3*i+1]]),b:[0,1,2,3].map(i=>a[3*i+2]),V:a.slice(12,16),c:a[16]});
+const run=[];
+let Pc=P0;
+for(let t=0;t<=100;t++){
+  const ex=X.map((x,k)=>back(Pc,x,Y[k]));
+  const loss=ex.reduce((s,e,k)=>s+(e.f.p-Y[k])**2,0);
+  const g=ex.map(e=>flat(e.dW,e.dzh,e.dV,e.dz));
+  const G=g[0].map((_,j)=>g.reduce((s,r)=>s+r[j],0));
+  const p=flat(Pc.W,Pc.b,Pc.V,Pc.c);
+  run.push({P:Pc,ex,loss,g,G,p});
+  Pc=unflat(p.map((v,j)=>v-LR*G[j]));
+}
+/*end*/
+const NAMES=[...[1,2,3,4].flatMap(i=>[`w x1→h${i}`,`w x2→h${i}`,`b h${i}`]),...[1,2,3,4].map(i=>`w h${i}→out`),'b out'];
+const STAGES=['Forward: hidden','Forward: output','Loss','Backward','Update'];
+const S={t:0,ex:1,stage:0,focus:0};
+const $=id=>document.getElementById(id);
+const f=(v,d=4)=>(v<0?'−':'')+Math.abs(v).toFixed(d);
+const sf=(v,d=4)=>(v<0?'−':'+')+Math.abs(v).toFixed(d);
+const pr=v=>`(${f(v)})`;
+const IN=[[90,150],[90,310]],HID=[[330,65],[330,175],[330,285],[330,395]],OUT=[570,230];
+const xy=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+
+$('stages').insertAdjacentHTML('beforeend',STAGES.map((s,i)=>`<button data-s="${i}">${s}</button>`).join(''));
+$('exs').insertAdjacentHTML('beforeend',X.map((x,k)=>`<button data-e="${k}">(${x}) → ${Y[k]>0?'+1':'−1'}</button>`).join(''));
+$('foc').insertAdjacentHTML('beforeend',[0,1,2,3].map(i=>`<button data-f="${i}">h${i+1}</button>`).join(''));
+
+function net(){
+  const r=run[S.t],e=r.ex[S.ex],x=X[S.ex],P=r.P,nx=run[S.t+1],st=S.stage,i0=S.focus;
+  const fn=fwd(nx.P,x);
+  const edges=[];
+  P.W.forEach((w,i)=>w.forEach((wv,j)=>edges.push({a:IN[j],b:HID[i],w:wv,on:[0,3,4].includes(st)&&i===i0,t:.62,
+    lab:st===3?'∂ '+sf(e.dW[i][j],3):st===4?f(nx.P.W[i][j],3):f(wv,3)})));
+  P.V.forEach((v,i)=>edges.push({a:HID[i],b:OUT,w:v,on:[1,3,4].includes(st),t:.42,
+    lab:st===3?'∂ '+sf(e.dV[i],3):st===4?f(nx.P.V[i],3):f(v,3)}));
+  let s=edges.map(d=>`<line x1="${d.a[0]}" y1="${d.a[1]}" x2="${d.b[0]}" y2="${d.b[1]}" stroke="var(${d.w<0?'--neg':'--pos'})" stroke-width="${(1+4*Math.min(Math.abs(d.w),1.5)).toFixed(2)}" stroke-linecap="round" opacity="${d.on?1:.22}"/>`).join('');
+  s+=edges.filter(d=>d.on).map(d=>{const[px,py]=xy(d.a,d.b,d.t);return`<text class="lab" x="${px}" y="${py+4}" text-anchor="middle">${d.lab}</text>`}).join('');
+  const node=(p,name,val,{hi=false,dim=false,cls='',attrs='',sub=''}={})=>`<g class="${cls}" ${attrs} opacity="${dim?.45:1}"><circle cx="${p[0]}" cy="${p[1]}" r="31" fill="var(--bg)" stroke="${hi?'var(--pos)':'currentColor'}" stroke-width="${hi?3.5:1.5}"/><text class="nm" x="${p[0]}" y="${p[1]-39}" text-anchor="middle">${name}</text><text x="${p[0]}" y="${p[1]+5}" text-anchor="middle" font-weight="600">${val}</text>${sub?`<text class="nm" x="${p[0]}" y="${p[1]+50}" text-anchor="middle">${sub}</text>`:''}</g>`;
+  s+=IN.map((p,j)=>node(p,`x${j+1}`,x[j],{dim:st===2})).join('');
+  s+=HID.map((p,i)=>{
+    const val=st===3?sf(e.dh[i],2):st===4?sf(fn.h[i],2):sf(e.f.h[i],2);
+    return node(p,st===3?`∂L/∂h${i+1}`:`h${i+1}`,val,{hi:i===i0&&st!==1&&st!==2,dim:st===2,cls:'hid',attrs:`data-f="${i}" tabindex="0" role="button" aria-label="Follow h${i+1}"`,sub:`b ${f((st===4?nx:r).P.b[i],3)}`});
+  }).join('');
+  const ov=st===0?'?':st===3?sf(e.dp,2):st===4?sf(fn.p,2):sf(e.f.p,2);
+  s+=node(OUT,st===3?'∂L/∂out':'out',ov,{hi:st>=1,sub:`target ${Y[S.ex]>0?'+1':'−1'}`});
+  s+=`<text class="nm" x="330" y="${HID[0][1]-58}" text-anchor="middle">hidden layer · tanh</text>`;
+  $('net').innerHTML=s;
+}
+
+function say(){
+  const r=run[S.t],e=r.ex[S.ex],x=X[S.ex],y=Y[S.ex],P=r.P,i=S.focus,n=i+1,nx=run[S.t+1];
+  const H=[
+`<h2>Forward: hidden layer</h2>
+<p>Hidden neuron h${n} multiplies each input by its own weight, adds its bias, and squashes the total with tanh. The other three do the same with their own weights.</p>
+<pre><code class="language-python">act = sum((wi * xi for wi, xi in zip(self.w, x)), self.b)
+return act.tanh()</code></pre>
+<div class="math">z = b + w₁·x₁ + w₂·x₂<br>&nbsp;&nbsp;= ${f(P.b[i])} + ${pr(P.W[i][0])}(${x[0]}) + ${pr(P.W[i][1])}(${x[1]})<br>&nbsp;&nbsp;= ${f(e.f.zh[i])}<br>h${n} = tanh(${f(e.f.zh[i])}) = <b>${f(e.f.h[i])}</b></div>
+${S.ex===0?'<p class="note">With input (0, 0) every product is zero. While the biases are still near 0, every hidden neuron outputs about tanh(0) = 0.</p>':'<p class="note">tanh keeps every output between −1 and +1, and makes the network non-linear.</p>'}`,
+`<h2>Forward: output</h2>
+<p>The output neuron is the same kind of neuron. Its inputs are the four hidden outputs, so it has four weights.</p>
+<div class="math">z = c + v₁h₁ + v₂h₂ + v₃h₃ + v₄h₄<br>&nbsp;&nbsp;= ${f(P.c)}${P.V.map((v,k)=>` + ${pr(v)}${pr(e.f.h[k])}`).join('')}<br>&nbsp;&nbsp;= ${f(e.f.z)}<br>out = tanh(${f(e.f.z)}) = <b>${f(e.f.p)}</b></div>
+<p>The target is ${y>0?'+1':'−1'}, so this prediction is off by ${f(e.f.p-y)}.</p>`,
+`<h2>Loss</h2>
+<p>The same network runs once per example. Each run builds its own copy of the graph; only the 17 parameters are shared. The squared errors add up to one loss.</p>
+<pre><code class="language-python">loss = sum((p + Value(-y)) ** 2 for p, y in zip(preds, ys))</code></pre>
+<table><thead><tr><th>Input</th><th>out</th><th>Target</th><th>(out − target)²</th></tr></thead><tbody>${r.ex.map((d,k)=>`<tr class="${k===S.ex?'on':''}"><td>(${X[k]})</td><td>${f(d.f.p)}</td><td>${Y[k]>0?'+1':'−1'}</td><td>${f((d.f.p-Y[k])**2)}</td></tr>`).join('')}<tr><td><b>Loss</b></td><td></td><td></td><td><b>${f(r.loss)}</b></td></tr></tbody></table>`,
+`<h2>Backward</h2>
+<p><code>loss.backward()</code> seeds ∂L/∂L = 1, then each node does <i>input.grad += local derivative × out.grad</i>, from the loss back to the weights. For this example:</p>
+<div class="math">∂L/∂out = 2(out − y) = 2(${f(e.f.p)} − ${y>0?1:-1}) = ${f(e.dp)}<br>∂L/∂z = ∂L/∂out · (1 − out²) = ${f(e.dz)}<br>∂L/∂v${n} = ∂L/∂z · h${n} = <b>${f(e.dV[i])}</b><br>∂L/∂h${n} = ∂L/∂z · v${n} = ${f(e.dh[i])}<br>∂L/∂z${n} = ∂L/∂h${n} · (1 − h${n}²) = ${f(e.dzh[i])}<br>∂L/∂w₁ = ∂L/∂z${n} · x₁ = <b>${f(e.dW[i][0])}</b><br>∂L/∂w₂ = ∂L/∂z${n} · x₂ = <b>${f(e.dW[i][1])}</b></div>
+<p>That's only this example's share. Weight <code>w x2→h${n}</code> is used in all four runs, so <code>+=</code> adds four shares:</p>
+<div class="math">${r.g.map(g=>pr(g[3*i+1])).join(' + ')}<br>&nbsp;&nbsp;= <b>${f(r.G[3*i+1])}</b></div>`,
+`<h2>Update</h2>
+<p>Every parameter takes a small step against its total gradient. Downhill on the loss means opposite the gradient's sign.</p>
+<pre><code class="language-python">p.data -= lr * p.grad   # lr = 0.05</code></pre>
+<div class="math">${[3*i,3*i+1,3*i+2,12+i].map(j=>`${NAMES[j]}: ${f(r.p[j])} − 0.05·${pr(r.G[j])} = <b>${f(nx.p[j])}</b>`).join('<br>')}</div>
+<p>With all 17 updated, the loss goes from ${f(r.loss)} to <b>${f(nx.loss)}</b>. The diagram shows the new weights and new forward values for this example. The full table is below.</p>`
+  ];
+  $('say').innerHTML=H[S.stage];
+}
+
+function loss(){
+  const svg=$('loss'),W=svg.clientWidth||600,Hh=220,L=36,R=12,T=14,B=28;
+  const xs=t=>L+(W-L-R)*t/100,ys=v=>T+(Hh-T-B)*(1-v/4.5);
+  const pts=run.map((r,t)=>`${xs(t).toFixed(1)},${ys(r.loss).toFixed(1)}`).join(' ');
+  let s=[0,1,2,3,4].map(v=>`<line x1="${L}" x2="${W-R}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${L-8}" y="${ys(v)+4}" text-anchor="end">${v}</text>`).join('');
+  s+=[0,25,50,75,100].map(t=>`<text x="${xs(t)}" y="${Hh-8}" text-anchor="middle">${t}</text>`).join('');
+  s+=`<polyline points="${pts}" fill="none" stroke="var(--pos)" stroke-width="2.5"/>`;
+  const r=run[S.t];
+  s+=`<line x1="${xs(S.t)}" x2="${xs(S.t)}" y1="${T}" y2="${Hh-B}" stroke="var(--neg)" stroke-dasharray="3 3"/><circle cx="${xs(S.t)}" cy="${ys(r.loss)}" r="5" fill="var(--neg)"/>`;
+  const lx=xs(S.t)+(S.t>70?-8:8);
+  s+=`<text x="${lx}" y="${ys(r.loss)-10}" text-anchor="${S.t>70?'end':'start'}" style="fill:var(--ink);font-weight:600">step ${S.t}: ${r.loss.toFixed(3)}</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);
+  svg.innerHTML=s;
+  svg.onclick=ev=>{const b=svg.getBoundingClientRect();S.t=Math.max(0,Math.min(99,Math.round((ev.clientX-b.left-L)/(b.width-L-R)*100)));render()};
+}
+
+function bars(){
+  $('predh').textContent=`Predictions at step ${S.t}`;
+  const pos=v=>(v+1)*50;
+  $('bars').innerHTML=run[S.t].ex.map((e,k)=>{const p=e.f.p,a=Math.min(pos(p),50),w=Math.abs(pos(p)-50);
+    return`<div class="bar"><span>(${X[k]}) → ${Y[k]>0?'+1':'−1'}</span><div class="track"><i style="left:${a}%;width:${w}%;background:var(${p<0?'--neg':'--pos'})"></i><i class="mid"></i><i class="tg" style="left:calc(${pos(Y[k])}% - ${Y[k]>0?3:0}px)"></i></div><b>${sf(p,3)}</b></div>`}).join('');
+}
+
+function table(){
+  const r=run[S.t],nx=run[S.t+1],i=S.focus,on=[3*i,3*i+1,3*i+2,12+i];
+  $('tabh').textContent=`All 17 parameters at step ${S.t}`;
+  $('tab').innerHTML=NAMES.map((n,j)=>`<tr class="${on.includes(j)?'on':''}"><td>${n}</td><td>${f(r.p[j])}</td><td>${sf(r.G[j])}</td><td>${f(nx.p[j])}</td></tr>`).join('');
+}
+
+function render(){
+  document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===S.stage));
+  document.querySelectorAll('button[data-e]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.e===S.ex));
+  document.querySelectorAll('button[data-f]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.f===S.focus));
+  $('step').value=S.t;
+  $('stepl').textContent=`Training step ${S.t} of 100 · loss ${run[S.t].loss.toFixed(3)}`;
+  $('prev').disabled=S.stage===0;$('next').disabled=S.stage===4;
+  net();say();loss();bars();table();
+}
+
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-s],[data-e],[data-f]');if(!b)return;
+  if(b.dataset.s)S.stage=+b.dataset.s;
+  if(b.dataset.e)S.ex=+b.dataset.e;
+  if(b.dataset.f)S.focus=+b.dataset.f;
+  render();
+});
+$('net').addEventListener('keydown',ev=>{const g=ev.target.closest('[data-f]');if(g&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();S.focus=+g.dataset.f;render()}});
+$('step').addEventListener('input',ev=>{S.t=+ev.target.value;render()});
+$('prev').addEventListener('click',()=>{if(S.stage>0){S.stage--;render()}});
+$('next').addEventListener('click',()=>{if(S.stage<4){S.stage++;render()}});
+const ro=new ResizeObserver(loss);ro.observe($('loss'));
+render();
+}
+</script>
+</body>
+</html>
