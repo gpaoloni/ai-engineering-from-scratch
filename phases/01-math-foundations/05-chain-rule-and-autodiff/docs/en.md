@@ -219,6 +219,66 @@ Every `Value` stores its numeric data, its gradient (initially zero), a backward
 
 Each operation creates a closure that knows how to compute local gradients and multiply by the upstream gradient (`out.grad`). The `+=` handles the case where a value is used in multiple operations.
 
+#### Own notes
+
+How is the backward function built for a `Value`? I understand it calculates the gradient backwards, but what operation is applied on each node?
+
+● There are two pieces with similar names:
+
+- **`_backward`** (one per node, a closure): the **local** step. It pushes the gradient from one node to its direct inputs.
+- **`backward()`** (called once on the final output): the **orchestrator**. It runs every node's `_backward` in the right order (see the notes after Step 3).
+
+**The operation every node applies**
+
+Each node uses the same rule, which is the chain rule:
+
+```text
+input.grad += (∂out/∂input) * out.grad
+               └ local ┘       └ already known: ∂L/∂out ┘
+```
+
+`out.grad` holds ∂L/∂out, which is how much the final result L changes when this node changes. To get ∂L/∂input, multiply it by the **local derivative** of this one operation. The local derivative is simple calculus about a single op and doesn't depend on the rest of the graph. Each operation only has to know its own:
+
+| Op (`out = ...`) | Local derivative | Line in `_backward` |
+|---|---|---|
+| `a + b` | ∂out/∂a = 1, ∂out/∂b = 1 | `self.grad += out.grad` |
+| `a * b` | ∂out/∂a = b, ∂out/∂b = a | `self.grad += other.data * out.grad` |
+| `a ** n` | n·aⁿ⁻¹ | `self.grad += n * (self.data ** (n - 1)) * out.grad` |
+| `relu(a)` | 1 if a > 0 else 0 | `self.grad += (1.0 if out.data > 0 else 0.0) * out.grad` |
+| `tanh(a)` | 1 − tanh²(a) | `self.grad += (1 - t ** 2) * out.grad` (reuses the saved `t`) |
+| `exp(a)` | eᵃ | `self.grad += e * out.grad` |
+| `log(a)` | 1/a | `self.grad += (1.0 / self.data) * out.grad` |
+
+So `_backward` is always: for each input, `grad += local_derivative * out.grad`.
+
+**Why it's a closure**
+
+When `__mul__` runs, `_backward` captures `self`, `other` and `out`. The function is stored on `out` but not called yet. Later, when `backward()` calls `out._backward()`, the function can still reach those inputs and read `out.grad`, which has been filled in by then. Each node carries a small "how to send my gradient to my parents" function. Leaf nodes like `Value(2.0)` keep the default `lambda: None`, because they have no inputs to pass anything to.
+
+**Why `+=` and not `=`**
+
+A value can feed into more than one place. The multivariable chain rule says you **sum** the contributions from every path. The simplest example is `y = x * x`:
+
+- `self` and `other` are both `x`
+- `self.grad += x * 1` and `other.grad += x * 1` add up to `x.grad = 2x` ✓
+
+With `=`, the second assignment would overwrite the first and you'd get `x` instead of `2x`. This is also why the training loop resets `p.grad = 0.0` before each `loss.backward()`. Without the reset, gradients from the previous step would keep adding up.
+
+**Worked trace: `y = relu(x1 * x2 + 1)` with x1 = 2, x2 = 3**
+
+Forward: `a = x1*x2 = 6` → `b = a + 1 = 7` → `y = relu(b) = 7`
+
+| Step | Node's `_backward` | Result |
+|---|---|---|
+| seed | | `y.grad = 1` |
+| relu | `b.grad += (7 > 0 ? 1 : 0) * 1` | `b.grad = 1` |
+| `+` | `a.grad += 1 * 1`, `const.grad += 1 * 1` | `a.grad = 1` |
+| `*` | `x1.grad += x2.data * a.grad = 3*1`<br>`x2.grad += x1.data * a.grad = 2*1` | `x1.grad = 3`, `x2.grad = 2` ✓ |
+
+Each step only does local multiply-and-add. When these chain together, you get the full derivative.
+
+**In short:** every node does "my gradient × my local derivative, added into each input". `backward()` makes sure the nodes run from output to inputs, so each node's gradient is complete before it gets passed on.
+
 ### Step 3: The backward pass
 
 ```python
@@ -239,6 +299,51 @@ Each operation creates a closure that knows how to compute local gradients and m
 ```
 
 Topological sort ensures every node's gradient is fully computed before it propagates to its children. The seed gradient is 1.0 (dy/dy = 1).
+
+#### Own notes
+
+What is a topological sort?
+
+● A **topological sort** puts the nodes of a directed graph in a line so that **every node comes after all the nodes it depends on**. It only works when the graph has no cycles. Computation graphs never do, because a value can't depend on itself.
+
+An everyday example is getting dressed. Socks come before shoes, and underwear before pants. A topological sort is any order that respects all of those rules. Several orders can be valid. Socks → underwear → pants → shoes works, and so does underwear → socks → pants → shoes.
+
+**In the computation graph**
+
+The edges are "is an input to". For `y = relu(x1 * x2 + 1)`:
+
+```mermaid
+graph LR
+  x1 --> a["a = x1*x2"]
+  x2 --> a
+  a --> b["b = a + 1"]
+  c1["1"] --> b
+  b --> y["y = relu(b)"]
+```
+
+One valid topological order is `[x1, x2, a, 1, b, y]`. Each node comes after the values it was computed from.
+
+**How `build_topo` produces it**
+
+It's a depth-first search that appends a node **after** all its inputs have been appended (a post-order traversal). So no node can appear before its inputs. The `visited` set makes sure a node shared by several paths is added only once.
+
+Trace from `y`: visit y → visit b → visit a → x1 has no inputs, append it → append x2 → append a → append `1` → append b → append y.
+
+**Why `backward()` reverses it**
+
+Forward computation needs inputs before outputs, which is the topological order. Backward needs the opposite: a node may only pass its gradient back once **every node that uses it** has already added to its `.grad`. Reversing the list gives that: `y, b, 1, a, x2, x1`.
+
+Here is where the order really matters. Take a node that is used twice:
+
+```python
+a = x * x
+b = a + 1
+y = a * b      # a reaches y directly AND through b
+```
+
+`a.grad` gets two contributions: one straight from `y`, and one coming back through `b`. If `a._backward()` ran after only the first one, it would send an incomplete gradient on to `x`, and `x.grad` would be wrong. In topological order, `b` comes after `a` because `b` depends on `a`. In reverse, `b` runs **before** `a`. So by the time `a` passes its gradient back, `a.grad` already holds both contributions.
+
+**In short:** the topological sort lists the graph as "inputs before the things built from them". Walking it backwards guarantees each node's gradient is complete before it gets passed on.
 
 ### Step 4: More operations for a complete engine
 
