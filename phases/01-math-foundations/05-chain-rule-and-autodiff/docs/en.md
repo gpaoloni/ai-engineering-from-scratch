@@ -575,6 +575,60 @@ for x, y in zip(xs, ys):
 
 This is micrograd. A complete neural network training loop in pure Python with automatic differentiation. Every commercial deep learning framework does the same thing at massive scale.
 
+#### Own notes
+
+See the [XOR training walkthrough](xor-training-walkthrough.html) for this loop step by step, with the real numbers.
+
+What are `xs` and `ys`?
+
+● They're the training data: the four rows of the XOR truth table.
+
+| `xs[k]` (input) | XOR | `ys[k]` (target) |
+|---|---|---|
+| (0, 0) | false | −1 |
+| (0, 1) | true | +1 |
+| (1, 0) | true | +1 |
+| (1, 1) | false | −1 |
+
+- **`xs`** holds the inputs. Each one is a list of two values, because the network has 2 inputs. In `code/autodiff.py` they're wrapped in `Value` so they can go into the computation graph. They aren't parameters and never get updated.
+- **`ys`** holds the target answers, as plain numbers.
+
+XOR is normally written with 0/1. Here "false" is **−1** and "true" is **+1**. The output neuron ends in tanh, which can only produce values between −1 and +1, so targets of ±1 fit its range. A target of 0 would sit in the middle of that range, and the network would have to output exactly 0 to be "right" about false.
+
+What is the loss function in human-readable form? Is there any significance in the function chosen?
+
+● `code/autodiff.py` writes it as `(p + Value(-y)) ** 2`, which is the same as `(p - y) ** 2` above. In math:
+
+```text
+loss = Σₖ (predictionₖ − targetₖ)²
+```
+
+In words: **for each of the 4 examples, take how far the prediction is from the target, square it, and add the four results.** This is the *sum of squared errors* (SSE). At step 0 the predictions are `[0.000, 0.372, 0.113, 0.403]`:
+
+```text
+(0.000 − (−1))² = 1.000
+(0.372 −   1 )² = 0.395
+(0.113 −   1 )² = 0.787
+(0.403 − (−1))² = 1.967
+                  ─────
+          loss  ≈ 4.149
+```
+
+A loss of 0 would mean every prediction hits its target exactly.
+
+Why this function? Squared error is the simplest reasonable choice here:
+
+- **Squaring makes every error positive.** Without it, an error of +0.5 on one example and −0.5 on another would cancel out to 0 and look perfect.
+- **Big errors cost more.** An error of 2 costs 4, but an error of 0.5 costs only 0.25. Training focuses on the examples that are furthest off. Above, (1, 1) has the largest share.
+- **The derivative is simple and smooth.** ∂/∂p (p − y)² = 2(p − y). The gradient points straight toward the target, and it shrinks as you get closer, so the steps get smaller near the answer. Absolute error |p − y| has no derivative at 0, and its gradient stays the same size no matter how close you are.
+- **Sum vs mean.** Dividing by 4 would give the *mean squared error* (MSE), the version you'll see most often. That only scales every gradient by ¼, which has the same effect as using a smaller learning rate.
+
+Limitations:
+
+- Because tanh can never actually reach ±1, the loss never reaches exactly 0. It just keeps getting smaller.
+- The gradient passes through tanh's (1 − p²). As predictions approach ±1, that factor goes to 0, so learning slows near the end. You can see this in the loss curve flattening.
+- For classification tasks, real code usually uses **cross-entropy** (with sigmoid or softmax outputs) instead. Its gradients don't fade like this, and it has a cleaner probability interpretation. Squared error is the natural choice when you're predicting a number (regression). It also follows from assuming Gaussian noise on the targets. For a 4-example teaching demo, squared error keeps the math easy to follow.
+
 ### Step 6: Gradient checking
 
 How do you know your autodiff is correct? Compare it against numerical derivatives. This is gradient checking.
