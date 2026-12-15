@@ -82,8 +82,8 @@ tr.on td:first-child{box-shadow:inset 3px 0 0 var(--pos)}
 <section class="band">
 <div class="wrap hero">
 <figure>
-<svg id="net" viewBox="0 0 660 450" role="img" aria-label="Network diagram: 2 inputs, 4 hidden tanh neurons, 1 output neuron. Line thickness is weight size; blue is positive, red is negative."></svg>
-<figcaption>Circles are values, lines are weights: blue positive, red negative, thicker is larger. Click a hidden neuron to follow it.</figcaption>
+<svg id="net" viewBox="0 0 840 470" role="img" aria-label="Network diagram: 2 inputs, 4 hidden neurons, 1 output neuron. Each neuron is drawn as a square for its weighted sum z and a circle for its output tanh(z). Line thickness is weight size; blue is positive, red is negative."></svg>
+<figcaption>Each neuron is two nodes: the square is its weighted sum z (inputs × weights + bias), the circle is its output tanh(z). Lines are weights: blue positive, red negative, thicker is larger. Click a hidden neuron to follow it.</figcaption>
 </figure>
 <div class="panel">
 <div class="ctl" id="stages" role="group" aria-label="Stage"><span>Stage of one training step</span></div>
@@ -160,7 +160,7 @@ const $=id=>document.getElementById(id);
 const f=(v,d=4)=>(v<0?'−':'')+Math.abs(v).toFixed(d);
 const sf=(v,d=4)=>(v<0?'−':'+')+Math.abs(v).toFixed(d);
 const pr=v=>`(${f(v)})`;
-const IN=[[90,150],[90,310]],HID=[[330,65],[330,175],[330,285],[330,395]],OUT=[570,230];
+const HY=[80,190,300,410],IN=[[50,165],[50,325]],HZ=HY.map(y=>[285,y]),HH=HY.map(y=>[410,y]),OZ=[655,245],OO=[785,245];
 const xy=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 
 $('stages').insertAdjacentHTML('beforeend',STAGES.map((s,i)=>`<button data-s="${i}">${s}</button>`).join(''));
@@ -169,23 +169,38 @@ $('foc').insertAdjacentHTML('beforeend',[0,1,2,3].map(i=>`<button data-f="${i}">
 
 function net(){
   const r=run[S.t],e=r.ex[S.ex],x=X[S.ex],P=r.P,nx=run[S.t+1],st=S.stage,i0=S.focus;
-  const fn=fwd(nx.P,x);
+  const fn=fwd(nx.P,x),back=st===3;
   const edges=[];
-  P.W.forEach((w,i)=>w.forEach((wv,j)=>edges.push({a:IN[j],b:HID[i],w:wv,on:[0,3,4].includes(st)&&i===i0,t:.62,
-    lab:st===3?'∂ '+sf(e.dW[i][j],3):st===4?f(nx.P.W[i][j],3):f(wv,3)})));
-  P.V.forEach((v,i)=>edges.push({a:HID[i],b:OUT,w:v,on:[1,3,4].includes(st),t:.42,
-    lab:st===3?'∂ '+sf(e.dV[i],3):st===4?f(nx.P.V[i],3):f(v,3)}));
-  let s=edges.map(d=>`<line x1="${d.a[0]}" y1="${d.a[1]}" x2="${d.b[0]}" y2="${d.b[1]}" stroke="var(${d.w<0?'--neg':'--pos'})" stroke-width="${(1+4*Math.min(Math.abs(d.w),1.5)).toFixed(2)}" stroke-linecap="round" opacity="${d.on?1:.22}"/>`).join('');
+  P.W.forEach((w,i)=>w.forEach((wv,j)=>edges.push({a:IN[j],b:HZ[i],w:wv,on:[0,3,4].includes(st)&&i===i0,t:.62,
+    lab:back?'∂ '+sf(e.dW[i][j],3):st===4?f(nx.P.W[i][j],3):f(wv,3)})));
+  P.V.forEach((v,i)=>edges.push({a:HH[i],b:OZ,w:v,on:[1,3,4].includes(st),t:.42,
+    lab:back?'∂ '+sf(e.dV[i],3):st===4?f(nx.P.V[i],3):f(v,3)}));
+  let s=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>`;
+  s+=edges.map(d=>`<line x1="${d.a[0]}" y1="${d.a[1]}" x2="${d.b[0]}" y2="${d.b[1]}" stroke="var(${d.w<0?'--neg':'--pos'})" stroke-width="${(1+4*Math.min(Math.abs(d.w),1.5)).toFixed(2)}" stroke-linecap="round" opacity="${d.on?1:.22}"/>`).join('');
   s+=edges.filter(d=>d.on).map(d=>{const[px,py]=xy(d.a,d.b,d.t);return`<text class="lab" x="${px}" y="${py+4}" text-anchor="middle">${d.lab}</text>`}).join('');
-  const node=(p,name,val,{hi=false,dim=false,cls='',attrs='',sub=''}={})=>`<g class="${cls}" ${attrs} opacity="${dim?.45:1}"><circle cx="${p[0]}" cy="${p[1]}" r="31" fill="var(--bg)" stroke="${hi?'var(--pos)':'currentColor'}" stroke-width="${hi?3.5:1.5}"/><text class="nm" x="${p[0]}" y="${p[1]-39}" text-anchor="middle">${name}</text><text x="${p[0]}" y="${p[1]+5}" text-anchor="middle" font-weight="600">${val}</text>${sub?`<text class="nm" x="${p[0]}" y="${p[1]+50}" text-anchor="middle">${sub}</text>`:''}</g>`;
-  s+=IN.map((p,j)=>node(p,`x${j+1}`,x[j],{dim:st===2})).join('');
-  s+=HID.map((p,i)=>{
-    const val=st===3?sf(e.dh[i],2):st===4?sf(fn.h[i],2):sf(e.f.h[i],2);
-    return node(p,st===3?`∂L/∂h${i+1}`:`h${i+1}`,val,{hi:i===i0&&st!==1&&st!==2,dim:st===2,cls:'hid',attrs:`data-f="${i}" tabindex="0" role="button" aria-label="Follow h${i+1}"`,sub:`b ${f((st===4?nx:r).P.b[i],3)}`});
+  const stroke=hi=>`stroke="${hi?'var(--pos)':'currentColor'}" stroke-width="${hi?3.5:1.5}"`;
+  const txt=(p,dy,t,cls='nm')=>`<text class="${cls}" x="${p[0]}" y="${p[1]+dy}" text-anchor="middle">${t}</text>`;
+  const val=(p,v)=>`<text x="${p[0]}" y="${p[1]+5}" text-anchor="middle" font-weight="600">${v}</text>`;
+  const circle=(p,name,v,hi=false,sub='')=>`<circle cx="${p[0]}" cy="${p[1]}" r="31" fill="var(--bg)" ${stroke(hi)}/>${txt(p,-39,name)}${val(p,v)}${sub?txt(p,48,sub):''}`;
+  // A neuron is two nodes: the square is its sum z (weights · inputs + bias), the circle is tanh(z).
+  const neuron=(zp,hp,o)=>{
+    const x1=zp[0]+31,x2=hp[0]-32,y=zp[1];
+    return`<g class="${o.cls||''}" ${o.attrs||''} opacity="${o.dim?.45:1}">
+<rect x="${zp[0]-30}" y="${y-22}" width="60" height="44" rx="10" fill="var(--bg)" ${stroke(o.hi)}/>${txt(zp,-39,o.zName)}${val(zp,o.zVal)}${txt(zp,40,o.zSub)}
+<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="currentColor" stroke-width="1.5" ${back?'marker-start':'marker-end'}="url(#ar)"/>
+<text class="nm" x="${(x1+x2)/2}" y="${y-8}" text-anchor="middle">${back?o.link:'tanh'}</text>
+${circle(hp,o.hName,o.hVal,o.hi,o.hSub)}</g>`;
+  };
+  s+=IN.map((p,j)=>`<g opacity="${st===2?.45:1}">${circle(p,`x${j+1}`,x[j])}</g>`).join('');
+  s+=HZ.map((zp,i)=>{
+    const n=i+1,[zv,hv]=back?[e.dzh[i],e.dh[i]]:st===4?[fn.zh[i],fn.h[i]]:[e.f.zh[i],e.f.h[i]];
+    return neuron(zp,HH[i],{zName:back?`∂L/∂z${n}`:`z${n}`,hName:back?`∂L/∂h${n}`:`h${n}`,zVal:sf(zv,2),hVal:sf(hv,2),link:'×(1−h²)',
+      zSub:`b ${f((st===4?nx:r).P.b[i],3)}`,hi:i===i0&&st!==1&&st!==2,dim:st===2,cls:'hid',attrs:`data-f="${i}" tabindex="0" role="button" aria-label="Follow h${n}"`});
   }).join('');
-  const ov=st===0?'?':st===3?sf(e.dp,2):st===4?sf(fn.p,2):sf(e.f.p,2);
-  s+=node(OUT,st===3?'∂L/∂out':'out',ov,{hi:st>=1,sub:`target ${Y[S.ex]>0?'+1':'−1'}`});
-  s+=`<text class="nm" x="330" y="${HID[0][1]-58}" text-anchor="middle">hidden layer · tanh</text>`;
+  const[oz,op]=st===0?['?','?']:(back?[e.dz,e.dp]:st===4?[fn.z,fn.p]:[e.f.z,e.f.p]).map(v=>sf(v,2));
+  s+=neuron(OZ,OO,{zName:back?'∂L/∂z':'z',hName:back?'∂L/∂out':'out',zVal:oz,hVal:op,link:'×(1−out²)',
+    zSub:`c ${f((st===4?nx:r).P.c,3)}`,hSub:`target ${Y[S.ex]>0?'+1':'−1'}`,hi:st>=1});
+  s+=`<text class="nm" x="${(HZ[0][0]+HH[0][0])/2}" y="22" text-anchor="middle">hidden layer</text><text class="nm" x="${(OZ[0]+OO[0])/2}" y="${OZ[1]-80}" text-anchor="middle">output neuron</text>`;
   $('net').innerHTML=s;
 }
 
@@ -193,10 +208,10 @@ function say(){
   const r=run[S.t],e=r.ex[S.ex],x=X[S.ex],y=Y[S.ex],P=r.P,i=S.focus,n=i+1,nx=run[S.t+1];
   const H=[
 `<h2>Forward: hidden layer</h2>
-<p>Hidden neuron h${n} multiplies each input by its own weight, adds its bias, and squashes the total with tanh. The other three do the same with their own weights.</p>
+<p>Hidden neuron ${n} multiplies each input by its own weight and adds its bias: that's the square, z${n}. Then tanh squashes it: that's the circle, h${n}. The other three do the same with their own weights.</p>
 <pre><code class="language-python">act = sum((wi * xi for wi, xi in zip(self.w, x)), self.b)
 return act.tanh()</code></pre>
-<div class="math">z = b + w₁·x₁ + w₂·x₂<br>&nbsp;&nbsp;= ${f(P.b[i])} + ${pr(P.W[i][0])}(${x[0]}) + ${pr(P.W[i][1])}(${x[1]})<br>&nbsp;&nbsp;= ${f(e.f.zh[i])}<br>h${n} = tanh(${f(e.f.zh[i])}) = <b>${f(e.f.h[i])}</b></div>
+<div class="math">z${n} = b + w₁·x₁ + w₂·x₂<br>&nbsp;&nbsp;= ${f(P.b[i])} + ${pr(P.W[i][0])}(${x[0]}) + ${pr(P.W[i][1])}(${x[1]})<br>&nbsp;&nbsp;= ${f(e.f.zh[i])}<br>h${n} = tanh(${f(e.f.zh[i])}) = <b>${f(e.f.h[i])}</b></div>
 ${S.ex===0?'<p class="note">With input (0, 0) every product is zero. While the biases are still near 0, every hidden neuron outputs about tanh(0) = 0.</p>':'<p class="note">tanh keeps every output between −1 and +1, and makes the network non-linear.</p>'}`,
 `<h2>Forward: output</h2>
 <p>The output neuron is the same kind of neuron. Its inputs are the four hidden outputs, so it has four weights.</p>
