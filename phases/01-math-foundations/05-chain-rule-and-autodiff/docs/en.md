@@ -459,6 +459,91 @@ class MLP:
 
 A `Neuron` computes `tanh(w1*x1 + w2*x2 + ... + b)`. A `Layer` is a list of neurons. An `MLP` stacks layers. Every weight is a `Value`, so calling `loss.backward()` propagates gradients to every parameter.
 
+#### Own notes
+
+What is a neuron, and how is it different from a weight? And a parameter?
+
+● For `MLP([2, 4, 1])`:
+
+- **Neuron**: a small computation that doesn't store a value of its own. It multiplies each input by a weight, adds a bias, and applies tanh. That's the `Neuron` class, and this network has **5** of them: 4 hidden and 1 output. The two inputs `x1` and `x2` aren't neurons because they're just values passed in.
+- **Weight**: one number on one connection, saying how strongly one value pushes one neuron. Each neuron owns one weight per input (`self.w`). The network has 2×4 + 4×1 = **12 weights**.
+- **Bias**: each neuron also owns one bias (`self.b`), an offset added to its sum. That's **5 biases**.
+- **Parameter**: every number that training is allowed to change, so all weights plus all biases: **12 + 5 = 17**. These are what `model.parameters()` returns and what `p.data -= lr * p.grad` updates. Inputs, targets and the learning rate (`lr`) are not parameters.
+
+So a neuron *owns* parameters: one weight per input plus one bias.
+
+Where do the weights come from? E.g. the inputs have weights going into the hidden layer.
+
+● They start out as **random numbers**, and training then adjusts them.
+
+1. **Created in `Neuron.__init__`.** When a neuron is built, it draws one random weight between −1 and 1 **for each input it will receive** (`random.uniform(-1, 1)`), and sets its bias to 0. The weights belong to the neuron the line points *into*. So the lines x1→h1 and x2→h1 are the two entries of `h1.w`. The input x1 doesn't own anything.
+
+   `MLP([2, 4, 1])` builds neurons in this order, and each one calls `random.uniform` once per input:
+
+   | Neuron | `n_inputs` | Weights drawn (`self.w`) |
+   |---|---|---|
+   | h1 | 2 | [+0.2789, −0.9500] |
+   | h2 | 2 | [−0.4499, −0.5536] |
+   | h3 | 2 | [+0.4729, +0.3534] |
+   | h4 | 2 | [+0.7844, −0.8261] |
+   | out | 4 | [−0.1562, −0.9404, −0.5627, +0.0107] |
+
+2. **Always the same because of `random.seed(42)`.** A seed makes the random generator produce the same sequence every run, so the demo is reproducible. Change the seed and you get different starting weights and a different training path. With an unlucky seed, 100 steps might not be enough to solve XOR.
+
+3. **Changed by the update step.** After that, nothing assigns weights directly again. Every training step nudges each one against its gradient: `p.data -= lr * p.grad`.
+
+Why random, and not all zeros? If every weight started at the same value, all four hidden neurons would compute the same output. They'd get the same gradient and receive the same update, so they would stay identical forever: one neuron copied four times. Random starting values make each neuron different from the beginning (*symmetry breaking*), so each one can learn a different feature. Because the weights already differ, the biases can safely start at 0.
+
+The range −1 to 1 keeps the starting sums small. With large sums, tanh would flatten out (saturate) and its gradient, 1 − tanh², would be close to 0, which makes learning slow. Real libraries scale this range based on how many inputs a neuron has (Xavier/He initialization). This demo just uses a fixed range.
+
+Why is `return act.tanh()` the return value of a neuron call?
+
+● A neuron works in two steps:
+
+1. **Linear part:** `act = w1*x1 + w2*x2 + ... + b`. Because `sum` gets `self.b` as its starting value, the bias is included without a separate addition.
+2. **Nonlinearity (activation):** `tanh(act)`.
+
+The return value is the neuron's output, called its **activation**. That output becomes an input to the next layer.
+
+Why apply a nonlinearity at all? If the neuron returned plain `act`, every layer would only compute a weighted sum plus a constant. Stacking such layers doesn't help, because a linear function of a linear function is still linear:
+
+```text
+W2 (W1 x + b1) + b2  =  (W2 W1) x + (W2 b1 + b2)  =  W' x + b'
+```
+
+The `[2, 4, 1]` network would collapse into a single linear neuron. **XOR can't be solved by a linear function**: no single straight line separates `(0,1),(1,0)` from `(0,0),(1,1)`. A nonlinearity between layers is what lets depth build curved decision boundaries.
+
+Why tanh specifically? Other activations, like `relu`, would work too. tanh suits this demo because:
+
+- **Output range is (−1, 1).** The XOR targets are `-1.0` and `1.0`, so the final neuron's output naturally lands in the target range.
+- **Smooth, with a cheap derivative.** 1 − tanh², which `_backward` computes from the saved `t`.
+- **Zero-centered.** Outputs can be positive or negative, which tends to make gradient descent behave better than activations that are only positive.
+
+`act.tanh()` returns a `Value`, not a float. The tanh node joins the computation graph, along with every `wi * xi` and `+` inside the sum. When you call `loss.backward()`, the gradient flows back through this tanh node into each weight and bias.
+
+Why are the sizes `i` and `i + 1` for the input and output of a layer in `MLP.__init__`?
+
+● `sizes` lists the width of each stage of the network, starting with the input. For `MLP([2, 4, 1])`: 2 input values (not neurons, just the x's), 4 hidden neurons, 1 output neuron.
+
+A layer is the connection **between two consecutive stages**. Its number of inputs is the width of the stage before it, `sizes[i]`. Its number of outputs is the width of the stage after it, `sizes[i + 1]`:
+
+| `i` | `Layer(sizes[i], sizes[i+1])` | Meaning |
+|---|---|---|
+| 0 | `Layer(2, 4)` | 2 inputs feed 4 hidden neurons |
+| 1 | `Layer(4, 1)` | 4 hidden outputs feed 1 output neuron |
+
+`range(len(sizes) - 1)` gives `0, 1`. With 3 stages there are only 2 gaps between them, so there are 2 layers.
+
+```mermaid
+graph LR
+  S0["stage 0<br/>2 values"] -- "Layer(2, 4)" --> S1["stage 1<br/>4 values"]
+  S1 -- "Layer(4, 1)" --> S2["stage 2<br/>1 value"]
+```
+
+The sizes have to chain like this because the output of one layer is the input to the next (`x = layer(x)` in `MLP.__call__`). `Layer(2, 4)` returns a list of **4** Values, and `Layer(4, 1)` is built from `Neuron(4)`, so each neuron has **4** weights and expects 4 inputs. Taking both from the shared entry `sizes[i + 1]` guarantees they match. If you wrote the layers by hand as `Layer(2, 4)` and `Layer(3, 1)`, the `zip(self.w, x)` in `Neuron.__call__` would silently drop the 4th input instead of raising an error.
+
+Parameter count: `Layer(2, 4)` has 4 neurons × (2 weights + 1 bias) = 12, and `Layer(4, 1)` has 1 × (4 + 1) = 5, for the 17 parameters above.
+
 **Training on XOR:**
 
 ```python
