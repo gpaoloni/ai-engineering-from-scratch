@@ -83,7 +83,7 @@ tr.on td:first-child{box-shadow:inset 3px 0 0 var(--pos)}
 <div class="wrap hero">
 <figure>
 <svg id="net" viewBox="0 0 840 470" role="img" aria-label="Network diagram: 2 inputs, 4 hidden neurons, 1 output neuron. Each neuron is drawn as a square for its weighted sum z and a circle for its output tanh(z). Line thickness is weight size; blue is positive, red is negative."></svg>
-<figcaption>Each neuron is two nodes: the square is its weighted sum z (inputs × weights + bias), the circle is its output tanh(z). Lines are weights: blue positive, red negative, thicker is larger. Click a hidden neuron to follow it.</figcaption>
+<figcaption>Each neuron is two nodes: the square is its weighted sum z (inputs × weights + bias), the circle is its output tanh(z). Lines are weights: w₁ and w₂ belong to a hidden neuron, v₁…v₄ to the output neuron; b and c are biases. Blue is positive, red negative, thicker is larger. Click a hidden neuron to follow it.</figcaption>
 </figure>
 <div class="panel">
 <div class="ctl" id="stages" role="group" aria-label="Stage"><span>Stage of one training step</span></div>
@@ -117,7 +117,7 @@ tr.on td:first-child{box-shadow:inset 3px 0 0 var(--pos)}
 <h2>Neuron, weight, parameter</h2>
 <div class="trio">
 <div><span class="big">5</span><h3>Neurons</h3><p>A neuron is a small computation, not a stored number: multiply each input by a weight, add a bias, apply tanh. The circles h1–h4 and out are neurons. x1 and x2 are just the input values; they don't compute anything.</p></div>
-<div><span class="big">12 + 5</span><h3>Weights and biases</h3><p>A weight is one number on one connection: how strongly one value pushes one neuron. 2×4 lines into the hidden layer plus 4 into the output make 12 weights. Each neuron also owns one bias, its starting offset: 5 biases.</p></div>
+<div><span class="big">12 + 5</span><h3>Weights and biases</h3><p>A weight is one number on one connection: how strongly one value pushes one neuron. 2×4 lines into the hidden layer plus 4 into the output make 12 weights. The diagram calls a hidden neuron's two weights w₁ and w₂, and the output neuron's four weights v₁…v₄. Each neuron also owns one bias, its starting offset: b for hidden neurons, c for the output, 5 in all.</p></div>
 <div><span class="big">17</span><h3>Parameters</h3><p>Parameters are every number that training is allowed to change: all weights plus all biases. That's what <code>model.parameters()</code> returns and what <code>p.data -= lr * p.grad</code> updates. Inputs, targets and the learning rate are not parameters.</p></div>
 </div>
 </div>
@@ -153,7 +153,8 @@ for(let t=0;t<=100;t++){
   Pc=unflat(p.map((v,j)=>v-LR*G[j]));
 }
 /*end*/
-const NAMES=[...[1,2,3,4].flatMap(i=>[`w x1→h${i}`,`w x2→h${i}`,`b h${i}`]),...[1,2,3,4].map(i=>`w h${i}→out`),'b out'];
+const SUB='₀₁₂₃₄';
+const NAMES=[...[1,2,3,4].flatMap(i=>[`w₁ of h${i} (x1→h${i})`,`w₂ of h${i} (x2→h${i})`,`b of h${i}`]),...[1,2,3,4].map(i=>`v${SUB[i]} (h${i}→out)`),'c (bias of out)'];
 const STAGES=['Forward: hidden','Forward: output','Loss','Backward','Update'];
 const S={t:0,ex:1,stage:0,focus:0};
 const $=id=>document.getElementById(id);
@@ -172,9 +173,9 @@ function net(){
   const fn=fwd(nx.P,x),back=st===3;
   const edges=[];
   P.W.forEach((w,i)=>w.forEach((wv,j)=>edges.push({a:IN[j],b:HZ[i],w:wv,on:[0,3,4].includes(st)&&i===i0,t:.62,
-    lab:back?'∂ '+sf(e.dW[i][j],3):st===4?f(nx.P.W[i][j],3):f(wv,3)})));
+    lab:(back?`∂L/∂w${SUB[j+1]} `+sf(e.dW[i][j],3):`w${SUB[j+1]} `+f((st===4?nx.P:P).W[i][j],3))})));
   P.V.forEach((v,i)=>edges.push({a:HH[i],b:OZ,w:v,on:[1,3,4].includes(st),t:.42,
-    lab:back?'∂ '+sf(e.dV[i],3):st===4?f(nx.P.V[i],3):f(v,3)}));
+    lab:(back?`∂L/∂v${SUB[i+1]} `+sf(e.dV[i],3):`v${SUB[i+1]} `+f((st===4?nx.P:P).V[i],3))}));
   let s=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>`;
   s+=edges.map(d=>`<line x1="${d.a[0]}" y1="${d.a[1]}" x2="${d.b[0]}" y2="${d.b[1]}" stroke="var(${d.w<0?'--neg':'--pos'})" stroke-width="${(1+4*Math.min(Math.abs(d.w),1.5)).toFixed(2)}" stroke-linecap="round" opacity="${d.on?1:.22}"/>`).join('');
   s+=edges.filter(d=>d.on).map(d=>{const[px,py]=xy(d.a,d.b,d.t);return`<text class="lab" x="${px}" y="${py+4}" text-anchor="middle">${d.lab}</text>`}).join('');
@@ -214,7 +215,7 @@ return act.tanh()</code></pre>
 <div class="math">z${n} = b + w₁·x₁ + w₂·x₂<br>&nbsp;&nbsp;= ${f(P.b[i])} + ${pr(P.W[i][0])}(${x[0]}) + ${pr(P.W[i][1])}(${x[1]})<br>&nbsp;&nbsp;= ${f(e.f.zh[i])}<br>h${n} = tanh(${f(e.f.zh[i])}) = <b>${f(e.f.h[i])}</b></div>
 ${S.ex===0?'<p class="note">With input (0, 0) every product is zero. While the biases are still near 0, every hidden neuron outputs about tanh(0) = 0.</p>':'<p class="note">tanh keeps every output between −1 and +1, and makes the network non-linear.</p>'}`,
 `<h2>Forward: output</h2>
-<p>The output neuron is the same kind of neuron. Its inputs are the four hidden outputs, so it has four weights.</p>
+<p>The output neuron is the same kind of neuron. Its inputs are the four hidden outputs h₁…h₄, so it has four weights of its own, v₁…v₄: one on each line into its square z. Its bias is c.</p>
 <div class="math">z = c + v₁h₁ + v₂h₂ + v₃h₃ + v₄h₄<br>&nbsp;&nbsp;= ${f(P.c)}${P.V.map((v,k)=>` + ${pr(v)}${pr(e.f.h[k])}`).join('')}<br>&nbsp;&nbsp;= ${f(e.f.z)}<br>out = tanh(${f(e.f.z)}) = <b>${f(e.f.p)}</b></div>
 <p>The target is ${y>0?'+1':'−1'}, so this prediction is off by ${f(e.f.p-y)}.</p>`,
 `<h2>Loss</h2>
@@ -224,7 +225,7 @@ ${S.ex===0?'<p class="note">With input (0, 0) every product is zero. While the b
 `<h2>Backward</h2>
 <p><code>loss.backward()</code> seeds ∂L/∂L = 1, then each node does <i>input.grad += local derivative × out.grad</i>, from the loss back to the weights. For this example:</p>
 <div class="math">∂L/∂out = 2(out − y) = 2(${f(e.f.p)} − ${y>0?1:-1}) = ${f(e.dp)}<br>∂L/∂z = ∂L/∂out · (1 − out²) = ${f(e.dz)}<br>∂L/∂v${n} = ∂L/∂z · h${n} = <b>${f(e.dV[i])}</b><br>∂L/∂h${n} = ∂L/∂z · v${n} = ${f(e.dh[i])}<br>∂L/∂z${n} = ∂L/∂h${n} · (1 − h${n}²) = ${f(e.dzh[i])}<br>∂L/∂w₁ = ∂L/∂z${n} · x₁ = <b>${f(e.dW[i][0])}</b><br>∂L/∂w₂ = ∂L/∂z${n} · x₂ = <b>${f(e.dW[i][1])}</b></div>
-<p>That's only this example's share. Weight <code>w x2→h${n}</code> is used in all four runs, so <code>+=</code> adds four shares:</p>
+<p>That's only this example's share. Weight w₂ of h${n} (the line x2→h${n}) is used in all four runs, so <code>+=</code> adds four shares:</p>
 <div class="math">${r.g.map(g=>pr(g[3*i+1])).join(' + ')}<br>&nbsp;&nbsp;= <b>${f(r.G[3*i+1])}</b></div>`,
 `<h2>Update</h2>
 <p>Every parameter takes a small step against its total gradient. Downhill on the loss means opposite the gradient's sign.</p>
